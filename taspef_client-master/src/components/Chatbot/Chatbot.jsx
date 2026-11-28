@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import "./Chatbot.css";
 import {
+  AVATAR_SRC,
   CATEGORIES,
   LOGO_SRC,
   UI,
@@ -23,76 +24,15 @@ import {
 
 const INITIAL_MESSAGES = [{ id: 1, role: "bot", kind: "welcome" }];
 
-function AiGirlSpeakingIcon() {
-  return (
-    <svg
-      viewBox="0 0 40 40"
-      className="tzc-avatar-svg"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id="tzcAiBg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#e0f2fe" />
-          <stop offset="100%" stopColor="#bfdbfe" />
-        </linearGradient>
-        <linearGradient id="tzcAiAccent" x1="6" y1="6" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0ea5e9" />
-          <stop offset="100%" stopColor="#2563eb" />
-        </linearGradient>
-      </defs>
-      <circle cx="20" cy="20" r="20" fill="url(#tzcAiBg)" />
-      {/* Shoulders / outfit */}
-      <path
-        d="M9 37C10.2 31.5 14.5 29 20 29C25.5 29 29.8 31.5 31 37"
-        fill="url(#tzcAiAccent)"
-      />
-      {/* Hair back */}
-      <path
-        d="M11 20C11 13.8 14.8 9.5 20 9.5C25.2 9.5 29 13.8 29 20V26.5C29 27.5 28 28.2 27 28H13C12 28.2 11 27.5 11 26.5V20Z"
-        fill="#1e293b"
-      />
-      {/* Neck */}
-      <rect x="17.5" y="25.5" width="5" height="4.5" rx="2" fill="#fed7aa" />
-      {/* Face */}
-      <circle cx="20" cy="20" r="6.8" fill="#ffedd5" />
-      {/* Hair bangs */}
-      <path
-        d="M13.2 18.5C13.8 14.2 16.8 12 20.5 12C24.2 12 26.5 14.5 26.8 18.2C24.8 16.6 22.8 16 20 16.5C17.2 17 15.2 17.5 13.2 18.5Z"
-        fill="#1e293b"
-      />
-      {/* Eyes */}
-      <circle cx="17.6" cy="20.2" r="0.95" fill="#0f172a" />
-      <circle cx="22.4" cy="20.2" r="0.95" fill="#0f172a" />
-      {/* Speaking mouth */}
-      <ellipse cx="20" cy="23.2" rx="1.7" ry="1.25" fill="#ef4444" />
-      <path d="M18.9 23.1H21.1" stroke="#fff" strokeWidth="0.6" strokeLinecap="round" />
-      {/* AI Headset */}
-      <path
-        d="M12.6 19.5C12.6 14.5 15.9 10.8 20 10.8C24.1 10.8 27.4 14.5 27.4 19.5"
-        stroke="url(#tzcAiAccent)"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <rect x="11.2" y="18.2" width="2.5" height="4.4" rx="1.2" fill="url(#tzcAiAccent)" />
-      <rect x="26.3" y="18.2" width="2.5" height="4.4" rx="1.2" fill="url(#tzcAiAccent)" />
-      {/* Mic boom */}
-      <path d="M12.5 22.4C13 24.4 15.2 25.2 17.4 24.7" stroke="#0284c7" strokeWidth="1.2" strokeLinecap="round" />
-      {/* Speaking waves */}
-      <path d="M31.2 15.2C32.4 16.4 32.4 18.4 31.2 19.6" stroke="#0284c7" strokeWidth="1.4" strokeLinecap="round" />
-      <path d="M33.4 13.4C35.3 15.4 35.3 19.4 33.4 21.4" stroke="#38bdf8" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function Chatbot() {
   const { i18n } = useTranslation();
   const lang = pickLang(i18n.language);
 
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
+  const [avatarSrc, setAvatarSrc] = useState(AVATAR_SRC);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
 
   const nextId = useRef(2);
@@ -162,18 +102,76 @@ function Chatbot() {
     setInput("");
   };
 
+  const askAI = async (query, messageId) => {
+    if (isLoading) return;
+    setIsLoading(true);
+    setMessages((previous) => previous.map((message) =>
+      message.id === messageId ? { ...message, kind: "loading", query } : message,
+    ));
+
+    const languageName = { en: "English", ta: "Tamil", hi: "Hindi" }[lang];
+    const systemPrompt = `You are JULIE, a helpful website assistant. Reply clearly and concisely in ${languageName}. You may answer general questions, but you do not have access to private TASPEF member records. Never invent TASPEF internal records, and never disclose private member contact numbers or personal data. If asked for a TASPEF record you do not know, say you cannot verify it and direct the user to the relevant public website page.`;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
+
+    try {
+      const apiUrl = import.meta.env.VITE_CHAT_API_URL;
+      const response = apiUrl
+        ? await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: query, language: lang }),
+            signal: controller.signal,
+          })
+        : await fetch(`https://text.pollinations.ai/${encodeURIComponent(`${systemPrompt}\n\nUser question: ${query}`)}`, {
+            method: "GET",
+            signal: controller.signal,
+          });
+
+      if (!response.ok) throw new Error(`Chat request failed (${response.status})`);
+      const contentType = response.headers.get("content-type") || "";
+      let answer = "";
+      if (contentType.includes("application/json")) {
+        const payload = await response.json();
+        answer = payload.answer || payload.reply || payload.message || "";
+      } else {
+        answer = await response.text();
+      }
+      if (!answer.trim()) throw new Error("The chat service returned an empty reply");
+      setMessages((previous) => previous.map((message) =>
+        message.id === messageId ? { ...message, kind: "answer", text: answer.trim() } : message,
+      ));
+    } catch (error) {
+      setMessages((previous) => previous.map((message) =>
+        message.id === messageId ? { ...message, kind: "error", query } : message,
+      ));
+    } finally {
+      window.clearTimeout(timeout);
+      setIsLoading(false);
+    }
+  };
+
   const handleSubmit = (event) => {
     event.preventDefault();
     const query = input.trim();
-    if (!query) return;
+    if (!query || isLoading) return;
     setInput("");
     const match = findBestMatch(query);
+    if (match) {
+      push(
+        { role: "user", text: query },
+        { role: "bot", kind: "entry", entryId: match.id },
+      );
+      return;
+    }
+
+    const userId = nextId.current;
+    const messageId = userId + 1;
     push(
       { role: "user", text: query },
-      match
-        ? { role: "bot", kind: "entry", entryId: match.id }
-        : { role: "bot", kind: "fallback" },
+      { role: "bot", kind: "loading", query },
     );
+    askAI(query, messageId);
   };
 
   // Close the sheet after navigating on phones so the page is visible.
@@ -189,9 +187,12 @@ function Chatbot() {
     ) : (
       <img
         className={className}
-        src={LOGO_SRC}
+        src={avatarSrc}
         alt=""
-        onError={() => setLogoFailed(true)}
+        onError={() => {
+          if (avatarSrc !== LOGO_SRC) setAvatarSrc(LOGO_SRC);
+          else setLogoFailed(true);
+        }}
       />
     );
 
@@ -243,7 +244,7 @@ function Chatbot() {
 
     let text = tr(UI.welcome);
     let links = [];
-    let chips = menuChips;
+    let chips = message.kind === "loading" || message.kind === "error" ? [] : menuChips;
 
     if (entry) {
       text = tr(entry.answer);
@@ -253,6 +254,12 @@ function Chatbot() {
         label: tr(followUp.question),
         run: () => handleFollowUp(followUp),
       }));
+    } else if (message.kind === "answer") {
+      text = message.text;
+    } else if (message.kind === "loading") {
+      text = tr(UI.typing);
+    } else if (message.kind === "error") {
+      text = tr(UI.networkError);
     } else if (message.kind === "fallback") {
       text = tr(UI.fallback);
     } else if (message.kind === "menu") {
@@ -262,13 +269,25 @@ function Chatbot() {
     return (
       <div key={message.id} className="tzc-row tzc-row--bot">
         <span className="tzc-avatar tzc-avatar--bot">
-          <AiGirlSpeakingIcon />
+          {renderLogo("tzc-avatar-img")}
         </span>
         <div className="tzc-bot-col">
           <div className="tzc-bubble tzc-bubble--bot">{text}</div>
 
           {links.length > 0 && (
             <div className="tzc-links">{links.map(renderLink)}</div>
+          )}
+
+          {isLast && message.kind === "error" && (
+            <button
+              type="button"
+              className="tzc-retry"
+              onClick={() => askAI(message.query, message.id)}
+              disabled={isLoading}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              {tr(UI.retry)}
+            </button>
           )}
 
           {isLast && (
@@ -283,6 +302,7 @@ function Chatbot() {
                     type="button"
                     className="tzc-chip"
                     onClick={chip.run}
+                    disabled={isLoading}
                   >
                     {chip.label}
                   </button>
@@ -358,6 +378,7 @@ function Chatbot() {
             className="tzc-input"
             type="text"
             value={input}
+            disabled={isLoading}
             onChange={(event) => setInput(event.target.value)}
             placeholder={tr(UI.placeholder)}
             aria-label={tr(UI.placeholder)}
@@ -368,7 +389,7 @@ function Chatbot() {
             type="submit"
             className="tzc-send"
             aria-label={tr(UI.send)}
-            disabled={!input.trim()}
+            disabled={!input.trim() || isLoading}
           >
             <Send size={16} aria-hidden="true" />
           </button>

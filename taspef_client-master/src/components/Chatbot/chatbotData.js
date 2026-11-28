@@ -2,6 +2,7 @@
 // 100% client-side. Do NOT import members.json, services/api.js or any admin data here.
 
 export const LOGO_SRC = "/assets/images/taspef-logo.png";
+export const AVATAR_SRC = "/assets/images/julie-avatar.png";
 export const SUPPORTED_LANGS = ["en", "ta", "hi"];
 
 // Maps i18n.language ("en", "ta-IN", "hi", ...) to a supported language, defaulting to English.
@@ -11,7 +12,7 @@ export function pickLang(code) {
 }
 
 export const UI = {
-  title: { en: "TASPEF Assistant", ta: "TASPEF உதவியாளர்", hi: "TASPEF सहायक" },
+  title: { en: "JULIE", ta: "JULIE", hi: "JULIE" },
   subtitle: {
     en: "Ask me about this website",
     ta: "இந்த இணையதளம் பற்றி கேளுங்கள்",
@@ -27,6 +28,9 @@ export const UI = {
     ta: "சரி! எதைப் பற்றி அறிய விரும்புகிறீர்கள்?",
     hi: "ठीक है! आप किस बारे में जानना चाहेंगे?",
   },
+  typing: { en: "JULIE is typing...", ta: "JULIE is typing...", hi: "JULIE is typing..." },
+  networkError: { en: "I could not connect just now. Please try again.", ta: "I could not connect just now. Please try again.", hi: "I could not connect just now. Please try again." },
+  retry: { en: "Retry", ta: "Retry", hi: "Retry" },
   fallback: {
     en: "Sorry, I could not find a matching answer. Please pick one of the topics below or try different words.",
     ta: "மன்னிக்கவும், பொருத்தமான பதில் கிடைக்கவில்லை. கீழே உள்ள தலைப்புகளில் ஒன்றைத் தேர்வு செய்யவும் அல்லது வேறு சொற்களில் கேட்கவும்.",
