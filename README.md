@@ -41,7 +41,10 @@ Create a `.env` file:
 
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
+VITE_CHAT_API_URL=http://localhost:5000/api/chat
 ```
+
+Set `VITE_CHAT_API_URL` to the backend chatbot endpoint to use its server-side proxy. If it is unset, JULIE uses the client-side Pollinations fallback.
 
 ## Technologies
 

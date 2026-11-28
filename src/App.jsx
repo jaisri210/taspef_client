@@ -2,6 +2,7 @@ import { Suspense, lazy } from "react";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
+import Chatbot from "./components/Chatbot/Chatbot";
 import Home from "./pages/Home";
 import Files from "./pages/Files";
 import NotFound from "./pages/NotFound";
@@ -52,6 +53,8 @@ function PublicSite() {
         </Routes>
       </main>
       <Footer />
+      {/* Public pages only: this layout is never used for /admin routes. */}
+      <Chatbot />
     </div>
   );
 }

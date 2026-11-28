@@ -10,7 +10,7 @@ export default function FloatingQuizButton() {
     <Link
       to="/quiz"
       className="
-        fixed left-4 z-[999]
+        fixed left-4 z-30
 
         /* 📱 Mobile: push below hero text */
         top-[60%]
