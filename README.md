@@ -44,7 +44,7 @@ VITE_API_BASE_URL=http://localhost:5000/api
 VITE_CHAT_API_URL=http://localhost:5000/api/chat
 ```
 
-Set `VITE_CHAT_API_URL` to the backend chatbot endpoint to use its server-side proxy. If it is unset, JULIE uses the client-side Pollinations fallback.
+Set `VITE_CHAT_API_URL` to the backend chatbot endpoint when it differs from `${VITE_API_BASE_URL}/chat`. Chat requests always go through the backend; the frontend does not call an AI provider directly.
 
 ## Technologies
 

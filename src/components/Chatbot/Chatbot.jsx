@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
   FileText,
-  Home,
   MessageCircle,
   RotateCcw,
   Send,
@@ -13,14 +12,11 @@ import {
 import "./Chatbot.css";
 import {
   AVATAR_SRC,
-  CATEGORIES,
   LOGO_SRC,
   UI,
-  findBestMatch,
-  getEntry,
-  getFollowUps,
   pickLang,
 } from "./chatbotData";
+import { CHAT_API_URL } from "../../services/api";
 
 const INITIAL_MESSAGES = [{ id: 1, role: "bot", kind: "welcome" }];
 
@@ -38,6 +34,7 @@ function Chatbot() {
   const nextId = useRef(2);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const retryStateRef = useRef({ count: 0, lastQuery: null, lastMessageId: null });
 
   // Resolves a { en, ta, hi } object to the active language (English fallback).
   const tr = (value) => (value ? value[lang] || value.en || "" : "");
@@ -75,60 +72,40 @@ function Chatbot() {
     setMessages((prev) => [...prev, ...stamped]);
   };
 
-  const askEntry = (entry, userText) => {
-    push(
-      { role: "user", text: userText },
-      { role: "bot", kind: "entry", entryId: entry.id },
-    );
-  };
-
-  const handleCategory = (cat) => {
-    const entry = getEntry(cat.entryId);
-    if (entry) askEntry(entry, cat.label);
-  };
-
-  const handleFollowUp = (entry) => askEntry(entry, entry.question);
-
-  const handleMenu = () => {
-    push(
-      { role: "user", text: UI.backToMenu },
-      { role: "bot", kind: "menu" },
-    );
-  };
-
   const handleReset = () => {
     nextId.current = 2;
     setMessages(INITIAL_MESSAGES);
     setInput("");
+    retryStateRef.current = { count: 0, lastQuery: null, lastMessageId: null };
   };
 
-  const askAI = async (query, messageId) => {
-    if (isLoading) return;
+  const askAI = async (query, messageId, isRetry = false) => {
+    if (isLoading && !isRetry) return;
     setIsLoading(true);
-    setMessages((previous) => previous.map((message) =>
-      message.id === messageId ? { ...message, kind: "loading", query } : message,
-    ));
 
-    const languageName = { en: "English", ta: "Tamil", hi: "Hindi" }[lang];
-    const systemPrompt = `You are JULIE, a helpful website assistant. Reply clearly and concisely in ${languageName}. You may answer general questions, but you do not have access to private TASPEF member records. Never invent TASPEF internal records, and never disclose private member contact numbers or personal data. If asked for a TASPEF record you do not know, say you cannot verify it and direct the user to the relevant public website page.`;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 30000);
+    const timeout = window.setTimeout(() => controller.abort(), 45000);
 
     try {
-      const apiUrl = import.meta.env.VITE_CHAT_API_URL;
-      const response = apiUrl
-        ? await fetch(apiUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message: query, language: lang }),
-            signal: controller.signal,
-          })
-        : await fetch(`https://text.pollinations.ai/${encodeURIComponent(`${systemPrompt}\n\nUser question: ${query}`)}`, {
-            method: "GET",
-            signal: controller.signal,
-          });
+      const response = await fetch(CHAT_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: query, language: lang }),
+        signal: controller.signal,
+      });
 
-      if (!response.ok) throw new Error(`Chat request failed (${response.status})`);
+      if (!response.ok) {
+        const isTransient = response.status >= 500 || response.status === 429 || response.status === 0;
+        if (isTransient && !isRetry && retryStateRef.current.count === 0) {
+          retryStateRef.current = { count: 1, lastQuery: query, lastMessageId: messageId };
+          await new Promise((r) => setTimeout(r, 800));
+          window.clearTimeout(timeout);
+          setIsLoading(false);
+          return askAI(query, messageId, true);
+        }
+        throw new Error(`Chat request failed (${response.status})`);
+      }
+
       const contentType = response.headers.get("content-type") || "";
       let answer = "";
       if (contentType.includes("application/json")) {
@@ -138,10 +115,20 @@ function Chatbot() {
         answer = await response.text();
       }
       if (!answer.trim()) throw new Error("The chat service returned an empty reply");
+
+      retryStateRef.current = { count: 0, lastQuery: null, lastMessageId: null };
       setMessages((previous) => previous.map((message) =>
         message.id === messageId ? { ...message, kind: "answer", text: answer.trim() } : message,
       ));
     } catch (error) {
+      const isTransient = error.name === "AbortError" || error.message.includes("500") || error.message.includes("502") || error.message.includes("503") || error.message.includes("504") || error.message.includes("429") || error.message.includes("Failed to fetch") || error.message.includes("NetworkError");
+      if (isTransient && !isRetry && retryStateRef.current.count === 0) {
+        retryStateRef.current = { count: 1, lastQuery: query, lastMessageId: messageId };
+        await new Promise((r) => setTimeout(r, 800));
+        window.clearTimeout(timeout);
+        setIsLoading(false);
+        return askAI(query, messageId, true);
+      }
       setMessages((previous) => previous.map((message) =>
         message.id === messageId ? { ...message, kind: "error", query } : message,
       ));
@@ -156,14 +143,7 @@ function Chatbot() {
     const query = input.trim();
     if (!query || isLoading) return;
     setInput("");
-    const match = findBestMatch(query);
-    if (match) {
-      push(
-        { role: "user", text: query },
-        { role: "bot", kind: "entry", entryId: match.id },
-      );
-      return;
-    }
+    retryStateRef.current = { count: 0, lastQuery: query, lastMessageId: null };
 
     const userId = nextId.current;
     const messageId = userId + 1;
@@ -235,35 +215,17 @@ function Chatbot() {
       );
     }
 
-    const entry = message.kind === "entry" ? getEntry(message.entryId) : null;
-    const menuChips = CATEGORIES.map((cat) => ({
-      key: cat.id,
-      label: tr(cat.label),
-      run: () => handleCategory(cat),
-    }));
-
     let text = tr(UI.welcome);
     let links = [];
-    let chips = message.kind === "loading" || message.kind === "error" ? [] : menuChips;
 
-    if (entry) {
-      text = tr(entry.answer);
-      links = entry.links;
-      chips = getFollowUps(entry.id).map((followUp) => ({
-        key: followUp.id,
-        label: tr(followUp.question),
-        run: () => handleFollowUp(followUp),
-      }));
-    } else if (message.kind === "answer") {
+    if (message.kind === "answer") {
       text = message.text;
     } else if (message.kind === "loading") {
       text = tr(UI.typing);
     } else if (message.kind === "error") {
       text = tr(UI.networkError);
-    } else if (message.kind === "fallback") {
-      text = tr(UI.fallback);
-    } else if (message.kind === "menu") {
-      text = tr(UI.menuPrompt);
+    } else if (message.kind === "welcome") {
+      text = tr(UI.welcome);
     }
 
     return (
@@ -282,43 +244,15 @@ function Chatbot() {
             <button
               type="button"
               className="tzc-retry"
-              onClick={() => askAI(message.query, message.id)}
+              onClick={() => {
+                retryStateRef.current = { count: 0, lastQuery: message.query, lastMessageId: message.id };
+                askAI(message.query, message.id);
+              }}
               disabled={isLoading}
             >
               <RotateCcw size={14} aria-hidden="true" />
               {tr(UI.retry)}
             </button>
-          )}
-
-          {isLast && (
-            <>
-              {entry && chips.length > 0 && (
-                <p className="tzc-hint">{tr(UI.moreHint)}</p>
-              )}
-              <div className="tzc-chips">
-                {chips.map((chip) => (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    className="tzc-chip"
-                    onClick={chip.run}
-                    disabled={isLoading}
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-                {entry && (
-                  <button
-                    type="button"
-                    className="tzc-chip tzc-chip--menu"
-                    onClick={handleMenu}
-                  >
-                    <Home size={13} aria-hidden="true" />
-                    {tr(UI.backToMenu)}
-                  </button>
-                )}
-              </div>
-            </>
           )}
         </div>
       </div>
@@ -382,7 +316,7 @@ function Chatbot() {
             onChange={(event) => setInput(event.target.value)}
             placeholder={tr(UI.placeholder)}
             aria-label={tr(UI.placeholder)}
-            maxLength={200}
+            maxLength={500}
             autoComplete="off"
           />
           <button

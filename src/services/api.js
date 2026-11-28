@@ -8,6 +8,10 @@ const API_BASE_URL =
     ? 'https://taspef-taspef.onrender.com/api'
     : 'http://localhost:5000/api')
 
+export const CHAT_API_URL =
+  import.meta.env.VITE_CHAT_API_URL ||
+  `${API_BASE_URL.replace(/\/+$/, '')}/chat`
+
 // Origin of the API server, without the trailing /api — e.g.
 // 'http://localhost:5000' in dev. Used to resolve uploaded-file URLs,
 // which live under that origin's /uploads, not the frontend's own origin.
